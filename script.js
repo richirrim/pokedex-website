@@ -22,24 +22,15 @@ const CONFIG = {
  * @returns {Array<Object>}
  */
 const fetchBasicPokemonList = async function fetchBasicPokemonList(urlNextPage) {
-    try {
-        const response = await fetch(CONFIG.URL_QUERY_LIMIT(urlNextPage))
-        const { ok, status } = response
+    const response = await fetch(CONFIG.URL_QUERY_LIMIT(urlNextPage))
+    const { ok, status, statusText } = response
 
-        if (!ok) {
-            throw { 
-                status: response.status, 
-                statusText: response.statusText,
-            }
-        }
-
-        return response.json();
-    } catch (err) {
-        console.error(err)
-        const message = err.statusText || 'Ocurrió un error'
-        renderMessage('js-pokemon-list', message)
+    if (!ok) {
+        throw new Error(`Error ${status}: ${statusText || 'No se pudo obtener la lista de Pokémon.'}`)
     }
-} 
+
+    return response.json();
+}
 
 /**
  * @function fetchDetailedPokemonList
@@ -49,15 +40,8 @@ const fetchBasicPokemonList = async function fetchBasicPokemonList(urlNextPage) 
  * de nombres y URLs de Pokémon.
  * @returns {Array<Object>}
  */
-const fetchDetailedPokemonList = async function fetchDetailedPokemonList(list) {
-    const pokemonList = []
-    
-    for (pokemonBasicInfo of list) {
-      const pokemonDatailedInfo = await fetchPokemonByID(pokemonBasicInfo.name)
-      pokemonList.push(pokemonDatailedInfo)
-    }
-  
-    return pokemonList;
+const fetchDetailedPokemonList = async function fetchDetailedPokemonList(list = []) {
+    return Promise.all(list.map(pokemonBasicInfo => fetchPokemonByID(pokemonBasicInfo.name)));
 }
 
 const createPaginationLinks = function (previousUrl, nextUrl) {
@@ -70,17 +54,6 @@ const createPaginationLinks = function (previousUrl, nextUrl) {
     
         return `${prevLinkEl} ${nextLinkEl}`;
 };
-
-const createPagination = function createPagination(paginationContainerId, previousUrl, nextUrl) {
-    const paginationContainerEl = document.getElementById(paginationContainerId)
-
-    if (!paginationContainerEl) { 
-        return; 
-    }
-    
-    const paginationLinks = createPaginationLinks(previousUrl, nextUrl);
-    paginationContainerEl.innerHTML = paginationLinks
-}
 
 const renderPagination = function renderPagination(paginationContainerId, previousUrl, nextUrl) {
     const paginationContainerEl = document.getElementById(paginationContainerId)
@@ -102,33 +75,17 @@ const renderPagination = function renderPagination(paginationContainerId, previo
  * @returns {Object}
  */
 const fetchPokemonByID = async function fetchPokemonByID(id) {
-    try {
-        if (!id) {
-            renderMessage(
-                'js-pokemonContainer', 
-                'ID proporcionado no es válido'
-            )
-
-            throw new Error('ID proporcionado no es válido')
-        }
-        
-        const response = await fetch(`${CONFIG.BASE_URL}/pokemon/${id}`)
-        const { ok, status } = response
-        
-        if (!ok) {
-          renderMessage(
-            'js-pokemonContainer', 
-            '¡Ups! No se encontró el Pokémon que estabas buscando. 😢'
-          )
-    
-          throw new Error('Pokémon no encontrado (404)')
-        } 
-        
-        return await response.json();
-    } catch (ex) {
-        // TODO: refactorizar, cambiar por alerta.
-        console.error(ex)
+    if (!id) {
+        throw new Error('ID proporcionado no es válido')
     }
+
+    const response = await fetch(`${CONFIG.BASE_URL}/pokemon/${id}`)
+
+    if (!response.ok) {
+        throw new Error('¡Ups! No se encontró el Pokémon que estabas buscando. 😢')
+    }
+
+    return response.json();
 }
 
 
@@ -142,20 +99,15 @@ const fetchPokemonByID = async function fetchPokemonByID(id) {
     if (!id) {
         throw new Error('ID no valido')
     }
-    
-    try {
-        const response  = await fetch(`${CONFIG.BASE_URL}/type/${id}`)
-        const { ok, status } = response
 
-        if (!ok) {
-            throw new Error(`No se encontraron pokemones para el tipo con ID: ${id}`)
-        }
+    const response = await fetch(`${CONFIG.BASE_URL}/type/${id}`)
 
-        return response.json();
-    } catch (ex) {
-        console.error(ex)
+    if (!response.ok) {
+        throw new Error(`No se encontraron pokemones para el tipo con ID: ${id}`)
     }
-}  
+
+    return response.json();
+}
 
 /**
  * Obtiene el último segmento de la URL, que típicamente es un ID.
@@ -207,22 +159,17 @@ const fetchPokemonTypes = async function fetchPokemonTypes() {
  const createTemplateCard = function ({
     id, 
     imageType = 'svg', 
-    imageSprites: {
-        front_default: imagePNG,
-        other: {dream_world: {front_default: imageSVG}}
-    }, 
+    imageSprites, 
     name, 
-    types: [firstType, secondType]
+    types: [firstType, secondType] = []
 }) {
      // Apartir del 650 no hay imagenes svg del pokemon.
      // Por ende, devuelve svg si existe y, si no, la version 'png'.
-
-    let image = imageSVG || imagePNG
-    firstType = firstType.type.name
+    const imagePNG = imageSprites?.front_default ?? ''
+    const image = imageSprites?.other?.dream_world?.front_default ?? imagePNG
+    firstType = firstType?.type?.name ?? ''
     secondType = secondType ? `<span class="tag">${secondType.type.name}</span>` : ''
-    
-    if (id < 10) id = `00${id}`
-    else if (id >= 10 && id < 100) id = `0${id}`
+    id = String(id).padStart(3, '0')
 
     let template = `
         <div class="card-pokemon__content">
@@ -247,9 +194,13 @@ const fetchPokemonTypes = async function fetchPokemonTypes() {
  */
 const randomPokemon = async function () {
   const id = Math.ceil(Math.random()*CONFIG.TOTAL_POKEMON_COUNT)
-  const pokemon = await fetchPokemonByID(id)
-  if (!pokemon) return
-  renderPokemon(pokemon)
+  try {
+    const pokemon = await fetchPokemonByID(id)
+    renderPokemon(pokemon)
+  } catch (ex) {
+    console.error(ex)
+    renderMessage('js-pokemonContainer', ex.message)
+  }
 }
 
 /**
@@ -262,18 +213,18 @@ const randomPokemon = async function () {
     
     formEl.addEventListener('submit', async function(e) {
         e.preventDefault()
-        let pokemon
         const idOrName = document.getElementById('js-inputSearch').value.trim()
         if (!idOrName) return
 
-        pokemon = await fetchPokemonByID(idOrName.toLowerCase())
-        if (!pokemon) {
+        try {
+            const pokemon = await fetchPokemonByID(idOrName.toLowerCase())
+            renderPokemon(pokemon)
+        } catch (ex) {
+            console.error(ex)
+            renderMessage('js-pokemonContainer', ex.message)
+        } finally {
             formEl.reset()
-            return
         }
-
-        renderPokemon(pokemon)
-        formEl.reset()
     })
 }
 
@@ -300,8 +251,13 @@ const getSelect  = function () {
     selectEl.addEventListener('change', async function (e) {
         e.preventDefault()
         const id = getOptionFromSelect(e.target)
-        const pokemonListByType = await fetchPokemonListByType(id)
-        renderPokemonListByType(pokemonListByType)
+        try {
+            const pokemonListByType = await fetchPokemonListByType(id)
+            await renderPokemonListByType(pokemonListByType)
+        } catch (ex) {
+            console.error(ex)
+            renderListMessage(ex.message)
+        }
     })
 
 }
@@ -314,14 +270,27 @@ const getSelect  = function () {
  * @param {String} message
  */
  const renderMessage = function (id, message) {
-    const containerEl = document.getElementById(id)
-    const spanEl = document.createElement('span')
+    renderMessageInElement(document.getElementById(id), message)
+}
+
+const renderMessageInElement = function (containerEl, message) {
     if (!containerEl) return
+    const spanEl = document.createElement('span')
 
     containerEl.innerHTML = ''
     spanEl.setAttribute('class', 'showMessageError')
     spanEl.textContent = message
     containerEl.append(spanEl)
+}
+
+/**
+ * renderListMessage()
+ * Muestra el mensaje dentro del grid para no eliminar la paginación ni el grid.
+ *
+ * @param {String} message
+ */
+const renderListMessage = function (message) {
+    renderMessageInElement(document.querySelector('#js-pokemon-list .grid'), message)
 }
 
 
@@ -336,14 +305,14 @@ const renderPokemonList = async function renderPokemonList(list) {
     
     if (!list) return
     
-    for (let pokemon of list) {
+    for (const pokemon of list) {
         const { id, sprites, name, types } = pokemon
         const articleEl = document.createElement('article')
         articleEl.setAttribute('class', 'grid__item  card  card-pokemon')
 
         const cardPokemon = createTemplateCard({
             id,
-            imageSprites: pokemon.sprites,
+            imageSprites: sprites,
             name,
             types
         })
@@ -368,7 +337,7 @@ const renderPokemon = async function (pokemon) {
     divEl.setAttribute('class', 'card-pokemon  card-pokemon--vertical')
     pokemonContainerEl.innerHTML = ''
     
-    const cardPokemon = await createTemplateCard({
+    const cardPokemon = createTemplateCard({
         id: pokemon.id,
         imageSprites: pokemon.sprites,
         name: pokemon.name,
@@ -399,19 +368,24 @@ const renderRandomPokemon = function () {
  * renderPokemonListByType()
  *  
  */
-const renderPokemonListByType = async function ({ pokemon: pokemonList }) {
+const renderPokemonListByType = async function ({ pokemon: pokemonList = [] } = {}) {
     const pokemonListByTypeFragment = document.createDocumentFragment()
     const pokemonListEl = document.querySelector('#js-pokemon-list .grid')
     if (!pokemonListEl) return
 
-    for (let pokemon of pokemonList) {
+    if (pokemonList.length === 0) {
+        renderListMessage('No se encontraron Pokémon para este tipo.')
+        return
+    }
+
+    const detailedList = await Promise.all(
+        pokemonList.map(({ pokemon }) => fetchPokemonByID(pokemon.name))
+    )
+
+    for (const { id, name, sprites, types } of detailedList) {
         const articleEl = document.createElement("article")
         articleEl.setAttribute('class', 'grid__item  card  card-pokemon')
-        
-        let {id, name, sprites, types} = await fetchPokemonByID(pokemon.pokemon.name)
-        const pokemonCard = await createTemplateCard({id, imageSprites: sprites, name, types})
-        
-        articleEl.innerHTML = pokemonCard
+        articleEl.innerHTML = createTemplateCard({id, imageSprites: sprites, name, types})
         pokemonListByTypeFragment.append(articleEl)
     }
     pokemonListEl.innerHTML = ''
@@ -429,7 +403,7 @@ const renderOptionElToSelect = async function () {
     let typeList = await fetchPokemonTypes()
 
     if (!selectEl) return
-    if (!typeList.length > 0 ) return
+    if (!typeList || typeList.length === 0) return
     
     for (let type of typeList) {
         let optionEl = document.createElement('option')
@@ -464,13 +438,25 @@ renderRandomPokemon()
 getDataForm()
 getSelect()
 
-document.addEventListener('DOMContentLoaded', async (e) => {
-    const response = await fetchBasicPokemonList()
-    const { results: pokemonList, previous, next } = response
-    renderPagination('js-pagination', previous, next) 
-    const pokemonListDetailed = await fetchDetailedPokemonList(pokemonList)
-    renderPokemonList(pokemonListDetailed)
-})
+/**
+ * loadPokemonPage()
+ * Obtiene una página de la lista, renderiza la paginación y las tarjetas.
+ *
+ * @param {String} [url]
+ */
+const loadPokemonPage = async function loadPokemonPage(url) {
+    try {
+        const { results: pokemonList, previous, next } = await fetchBasicPokemonList(url)
+        renderPagination('js-pagination', previous, next)
+        const pokemonListDetailed = await fetchDetailedPokemonList(pokemonList)
+        renderPokemonList(pokemonListDetailed)
+    } catch (ex) {
+        console.error(ex)
+        renderListMessage(ex.message || 'Ocurrió un error')
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => loadPokemonPage())
 document.addEventListener('DOMContentLoaded', randomPokemon)
 document.addEventListener('click', async e => {
     const link = getHrefPaginationButtons(e, '.pagination-nav a')
@@ -479,9 +465,5 @@ document.addEventListener('click', async e => {
         return; 
     }
 
-    const response = await fetchBasicPokemonList(link)
-    const { results: pokemonList, previous, next } = response
-    renderPagination('js-pagination', previous, next) 
-    const pokemonListDetailed = await fetchDetailedPokemonList(pokemonList)
-    renderPokemonList(pokemonListDetailed)
+    loadPokemonPage(link)
 })
