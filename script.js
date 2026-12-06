@@ -251,6 +251,11 @@ const getSelect  = function () {
     selectEl.addEventListener('change', async function (e) {
         e.preventDefault()
         const id = getOptionFromSelect(e.target)
+        if (!id) {
+            loadPokemonPage()
+            return
+        }
+
         try {
             const pokemonListByType = await fetchPokemonListByType(id)
             await renderPokemonListByType(pokemonListByType)
